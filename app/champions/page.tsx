@@ -51,9 +51,9 @@ interface ChampionStat {
 }
 
 type SortKey = 'games' | 'wins' | 'rate'
-type Season = 1 | 2 | 3
+type Season = 'all' | 1 | 2 | 3
 
-const SEASON_OPTIONS: Season[] = IS_PORTFOLIO ? [2, 1] : [3, 2, 1]
+const SEASON_OPTIONS: Season[] = IS_PORTFOLIO ? ['all', 2, 1] : ['all', 3, 2, 1]
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'games', label: '픽' },
@@ -136,6 +136,7 @@ export default function ChampionsPage() {
   const [minimumGames, setMinimumGames] = useState(1)
   const [sortBy, setSortBy] = useState<SortKey>('games')
   const [season, setSeason] = useState<Season>(IS_PORTFOLIO ? 2 : 3)
+  const seasonLabel = season === 'all' ? '전체 시즌' : `시즌 ${season}`
   const [selectedChampionName, setSelectedChampionName] = useState<string | null>(null)
 
   useEffect(() => {
@@ -147,7 +148,9 @@ export default function ChampionsPage() {
 
       if (IS_MOCK) {
         setRounds((IS_PORTFOLIO
-          ? (season === 1 ? portfolioSeason1Rounds : portfolioSeason2Rounds)
+          ? (season === 'all'
+            ? [...portfolioSeason1Rounds, ...portfolioSeason2Rounds]
+            : season === 1 ? portfolioSeason1Rounds : portfolioSeason2Rounds)
           : sampleRounds) as Round[])
         setPlayers(IS_PORTFOLIO ? portfolioPlayers : samplePlayers)
         setLoading(false)
@@ -185,7 +188,10 @@ export default function ChampionsPage() {
           return
         }
 
-        nextRounds = (roundResult.data ?? []) as Round[]
+        const currentRounds = (roundResult.data ?? []) as Round[]
+        nextRounds = season === 'all'
+          ? [...season1Standings.rounds as unknown as Round[], ...season2Standings.rounds as unknown as Round[], ...currentRounds]
+          : currentRounds
       }
 
       setRounds(nextRounds)
@@ -209,12 +215,18 @@ export default function ChampionsPage() {
   useEffect(() => {
     if (!selectedChampion) return
 
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') setSelectedChampionName(null)
     }
 
     window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
   }, [selectedChampion])
 
   const visibleStats = useMemo(() => {
@@ -243,7 +255,7 @@ export default function ChampionsPage() {
 
       {selectedChampion && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(32,32,32,0.28)] backdrop-blur-sm sm:items-center sm:p-6"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(32,32,32,0.28)] sm:items-center sm:p-6"
           onClick={() => setSelectedChampionName(null)}
         >
           <section
@@ -264,7 +276,7 @@ export default function ChampionsPage() {
                 >
                   {selectedChampion.name}
                 </h2>
-                <p className="mt-4 text-sm font-medium text-[var(--muted)]">시즌 {season} · 플레이 선수 전체 전적</p>
+                <p className="mt-4 text-sm font-medium text-[var(--muted)]">{seasonLabel} · 플레이 선수 전체 전적</p>
               </div>
               <button
                 type="button"
@@ -308,7 +320,7 @@ export default function ChampionsPage() {
                 <span className="text-center">RECORD</span>
                 <span className="text-right">RATE</span>
               </div>
-              <ol className="min-h-0 overflow-y-auto [scrollbar-color:var(--surface-strong)_transparent]">
+              <ol className="min-h-0 overflow-y-auto overscroll-y-contain [scrollbar-color:var(--surface-strong)_transparent]">
                 {selectedChampion.playerStats.map((player, index) => (
                   <li
                     key={player.id}
@@ -330,9 +342,9 @@ export default function ChampionsPage() {
       )}
 
       <div className="mx-auto max-w-6xl pt-16">
-        <div className="mb-2 flex items-center justify-between gap-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-3xl font-bold">챔피언 통계</h1>
-          <div className="flex gap-2" aria-label="시즌 선택">
+          <div className="flex flex-wrap gap-2" aria-label="시즌 선택">
             {SEASON_OPTIONS.map(value => (
               <button
                 key={value}
@@ -347,13 +359,13 @@ export default function ChampionsPage() {
                   color: season === value ? 'var(--on-ink)' : 'var(--ink)',
                 }}
               >
-                시즌 {value}
+                {value === 'all' ? '전체' : `시즌 ${value}`}
               </button>
             ))}
           </div>
         </div>
         <p className="mb-8 text-sm" style={{ opacity: 0.5 }}>
-          시즌 {season} · 챔피언 정보가 저장된 경기만 집계합니다.
+          {seasonLabel} · 챔피언 정보가 저장된 경기만 집계합니다.
         </p>
 
         {loading && (
