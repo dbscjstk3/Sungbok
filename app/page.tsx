@@ -7,6 +7,7 @@ const QUICK_LINKS = [
   { href: '/match', index: '01', label: '새 내전 만들기', note: '팀 편성과 경기 기록' },
   { href: '/standings', index: '02', label: '시즌 전적 보기', note: IS_PORTFOLIO ? '승률과 누적 점수' : '승률과 누적 수익' },
   { href: '/history', index: '03', label: '지난 경기 열기', note: '세션별 상세 기록' },
+  { href: '/bamboo', index: '04', label: '대나무숲', note: '익명 게시판' },
 ]
 
 export default function Home() {

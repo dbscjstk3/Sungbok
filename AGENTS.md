@@ -7,6 +7,7 @@
 - Server-only configuration: `RIOT_API_KEY`. Never expose or commit secret keys.
 - Schema migrations live in `supabase/migrations/`. The root `migrations/` directory is historical InsForge SQL; do not apply it to Supabase.
 - Database access policies preserve the existing app's anonymous player/match operations.
+- The anonymous board is `/bamboo` (대나무숲). Writes use `write_bamboo_post`; direct table writes and password-hash reads are denied. PINs are exactly four digits, hashed with bcrypt in Postgres, and never stored in the browser.
 - Production Vercel project: `sungboktime`. The `sungbok-portfolio` project is a separate demo and must not receive production data or credentials.
 - Run `npm test` and `npm run build` before deployment. Keep private backups under the gitignored `backups/` directory.
 
