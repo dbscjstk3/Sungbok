@@ -22,7 +22,7 @@
 - React 19, TypeScript
 - Tailwind CSS 4
 - Recharts
-- Supabase (Postgres, RLS, Storage)
+- Supabase (Postgres, RLS)
 - Vercel (Next.js 호스팅)
 - [lazygyu/roulette](https://github.com/lazygyu/roulette) 기반 마블 룰렛 (Canvas, Box2D WASM)
 
@@ -39,13 +39,11 @@ npm install
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<supabase-publishable-key>
-SUPABASE_SECRET_KEY=<server-only-secret-key>
 RIOT_API_KEY=<riot-api-key>
 # 공개 데모에서만 설정: NEXT_PUBLIC_APP_MODE=portfolio
 ```
 
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: 실제 데이터 조회·저장에 필요합니다.
-- `SUPABASE_SECRET_KEY`: 하이라이트 관리 API에서만 사용하는 서버 전용 키입니다.
 - `RIOT_API_KEY`: 진행 중인 게임과 챔피언 조회에 필요하며 서버에서만 사용됩니다.
 - `NEXT_PUBLIC_APP_MODE=portfolio`: 실제 백엔드 대신 비식별 처리한 실제 운영 데이터를 사용하고 금액을 포인트로 표시합니다.
 
@@ -108,7 +106,7 @@ npm run migration:prepare -- backups/20261208_085743.sql
 
 선수·세션·라운드·진단 로그만 이전합니다. 기존 영상·하이라이트 정보·비밀번호와 InsForge 내부 auth/storage/system 설정은 제외합니다. 복원 SQL은 대상 테이블이 비어 있지 않으면 중단하며, 원본의 ID·시간·배열·당시 선수명 기록을 보존합니다.
 
-2026-12-08 백업 검증 기준은 선수 24명, 세션 51개, 라운드 437개입니다. 시즌 1·2 보관 JSON은 기존 파일을 그대로 사용합니다. 실제 복원 후 경기 저장·취소·세션 병합을 확인합니다. 새 영상 업로드 기능을 사용할 때는 `SUPABASE_SECRET_KEY`를 설정합니다.
+2026-12-08 백업 검증 기준은 선수 24명, 세션 51개, 라운드 437개입니다. 시즌 1·2 보관 JSON은 기존 파일을 그대로 사용합니다. 실제 복원 후 경기 저장·취소·세션 병합을 확인합니다.
 
 ## 배포
 
@@ -118,7 +116,7 @@ Vercel 실제 서비스 프로젝트는 `sungboktime`입니다. 기존 `sungbok-
 npx vercel link --project sungboktime
 ```
 
-Vercel 프로젝트의 Production 환경에 `.env.example`의 변수들을 설정합니다. 운영 프로젝트에는 `NEXT_PUBLIC_APP_MODE=portfolio`를 설정하지 않습니다. `SUPABASE_SECRET_KEY`와 `RIOT_API_KEY`는 서버 전용입니다. 공개 변수는 빌드에 포함되므로 값을 바꾼 뒤에는 다시 배포해야 합니다.
+Vercel 프로젝트의 Production 환경에 `.env.example`의 변수들을 설정합니다. 운영 프로젝트에는 `NEXT_PUBLIC_APP_MODE=portfolio`를 설정하지 않습니다. `RIOT_API_KEY`는 서버 전용입니다. 공개 변수는 빌드에 포함되므로 값을 바꾼 뒤에는 다시 배포해야 합니다.
 
 ```bash
 npm test
