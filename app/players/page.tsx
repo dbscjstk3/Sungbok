@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { insforge, Player } from '@/lib/insforge'
+import { supabase, Player } from '@/lib/supabase'
 import { IS_MOCK, portfolioPlayers, samplePlayers } from '@/lib/sampleData'
 import { IS_PORTFOLIO } from '@/lib/appMode'
 import NavBar from '@/app/components/NavBar'
@@ -23,7 +23,7 @@ export default function PlayersPage() {
       setPlayers([...mockPlayers].sort((a, b) => a.real_name.localeCompare(b.real_name)))
       return
     }
-    const { data } = await insforge.database
+    const { data } = await supabase
       .from('players')
       .select('id, real_name, summoner_name, created_at')
       .order('real_name', { ascending: true })
@@ -37,7 +37,7 @@ export default function PlayersPage() {
     setError('')
     setLoading(true)
 
-    const { error: insertError } = await insforge.database
+    const { error: insertError } = await supabase
       .from('players')
       .insert([{ real_name: realName.trim(), summoner_name: summonerName.trim() || null }])
       .select()
@@ -68,7 +68,7 @@ export default function PlayersPage() {
 
   async function handleUpdate(id: string) {
     setEditError('')
-    const { error: updateError } = await insforge.database
+    const { error: updateError } = await supabase
       .from('players')
       .update({ real_name: editRealName.trim(), summoner_name: editSummonerName.trim() || null })
       .eq('id', id)
@@ -84,7 +84,7 @@ export default function PlayersPage() {
 
   async function handleDelete(id: string) {
     if (!window.confirm('정말 삭제하시겠습니까?')) return
-    await insforge.database.from('players').delete().eq('id', id)
+    await supabase.from('players').delete().eq('id', id)
     fetchPlayers()
   }
 

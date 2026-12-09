@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { insforge, Player } from '@/lib/insforge'
+import { supabase, Player } from '@/lib/supabase'
 import NavBar from '@/app/components/NavBar'
 import { IS_MOCK, portfolioPlayers, samplePlayers } from '@/lib/sampleData'
 import { IS_PORTFOLIO } from '@/lib/appMode'
@@ -183,9 +183,9 @@ export default function MatchPage() {
   useEffect(() => {
     if (IS_MOCK) return
     Promise.all([
-      insforge.database.from('players').select('id, real_name, summoner_name, created_at').order('created_at', { ascending: true }),
-      insforge.database.from('sessions').select('id, bet_amount').not('ended_at', 'is', null),
-      insforge.database.from('rounds').select('session_id, team1_ids, team2_ids, winner_team, created_at'),
+      supabase.from('players').select('id, real_name, summoner_name, created_at').order('created_at', { ascending: true }),
+      supabase.from('sessions').select('id, bet_amount').not('ended_at', 'is', null),
+      supabase.from('rounds').select('session_id, team1_ids, team2_ids, winner_team, created_at'),
     ]).then(([{ data: players }, { data: sessions }, { data: allRounds }]) => {
       if (players) setAllPlayers(players as Player[])
       if (sessions) setSeasonSessions(sessions as LeagueSession[])
@@ -216,7 +216,7 @@ export default function MatchPage() {
         pageVisibility: getPageVisibility(),
       })
 
-      insforge.database.from('rounds')
+      supabase.from('rounds')
         .select('id, session_id, team1_ids, team2_ids, winner_team, created_at')
         .eq('session_id', stored.sessionId)
         .order('created_at', { ascending: true })
@@ -409,7 +409,7 @@ export default function MatchPage() {
       if (IS_MOCK) {
         sid = 'mock-session-' + window.crypto.randomUUID()
       } else {
-        const { data, error } = await insforge.database.from('sessions').insert([{
+        const { data, error } = await supabase.from('sessions').insert([{
           bet_amount: FIXED_BET_AMOUNT,
         }]).select()
         if (error) {
@@ -810,7 +810,7 @@ export default function MatchPage() {
           team2_champions: hasChamps ? t2Champs : null,
         }
       } else {
-        const { data, error } = await insforge.database.from('rounds').insert([{
+        const { data, error } = await supabase.from('rounds').insert([{
           session_id: sessionId,
           team1_ids: team1.map(p => p.id),
           team2_ids: team2.map(p => p.id),
@@ -940,7 +940,7 @@ export default function MatchPage() {
     })
     try {
       if (!IS_MOCK) {
-        const { error } = await insforge.database.from('rounds').delete().eq('id', last.id)
+        const { error } = await supabase.from('rounds').delete().eq('id', last.id)
         if (error) {
           logAppEvent({
             eventType: 'round_undo',
@@ -1052,7 +1052,7 @@ export default function MatchPage() {
     setSaveMessage('')
     try {
       if (!IS_MOCK) {
-        const { error } = await insforge.database.from('sessions').update({ ended_at: new Date().toISOString() }).eq('id', sessionId)
+        const { error } = await supabase.from('sessions').update({ ended_at: new Date().toISOString() }).eq('id', sessionId)
         if (error) {
           console.error('내전 종료 실패:', error)
           setSaveError(`내전을 종료하지 못했습니다. ${getErrorMessage(error)}`)

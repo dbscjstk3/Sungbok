@@ -2,7 +2,7 @@
 
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react'
 import NavBar from '@/app/components/NavBar'
-import { Highlight, insforge } from '@/lib/insforge'
+import { Highlight, supabase } from '@/lib/supabase'
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024
 const MAX_DURATION_SECONDS = 60
@@ -62,7 +62,7 @@ function formatDate(date: string) {
 }
 
 function queryHighlights(limit: number) {
-  return insforge.database
+  return supabase
     .from('highlights')
     .select('id, uploader_name, title, video_url, video_key, file_size, duration_seconds, content_type, created_at', { count: 'exact' })
     .order('created_at', { ascending: false })
@@ -190,18 +190,13 @@ export default function HighlightsPage() {
       if (!prepareResponse.ok) throw new Error('prepare failed')
 
       const prepared = await prepareResponse.json() as {
-        upload: { url: string; fields: Record<string, string> }
+        upload: { path: string; token: string }
         token: string
       }
-      const uploadBody = new FormData()
-      Object.entries(prepared.upload.fields).forEach(([key, value]) => uploadBody.set(key, value))
-      uploadBody.set('file', file)
-
-      const uploadResponse = await fetch(prepared.upload.url, {
-        method: 'POST',
-        body: uploadBody,
-      })
-      if (!uploadResponse.ok) throw new Error('storage upload failed')
+      const { error: uploadError } = await supabase.storage.from('highlights').uploadToSignedUrl(
+        prepared.upload.path, prepared.upload.token, file, { contentType: file.type },
+      )
+      if (uploadError) throw new Error('storage upload failed')
 
       setUploadStep('saving')
       const finalizeResponse = await fetch('/api/highlights', {

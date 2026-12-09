@@ -1,0 +1,3 @@
+-- Production records were restored once from a private backup at this version.
+-- The private SQL is kept in gitignored backups/supabase-data.sql, not in Git.
+-- This history entry intentionally has no SQL: new environments start with an empty schema.

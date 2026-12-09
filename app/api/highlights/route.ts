@@ -1,4 +1,4 @@
-import { createAdminClient } from '@insforge/sdk'
+import { createClient } from '@supabase/supabase-js'
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 
@@ -23,9 +23,15 @@ interface UploadTokenPayload extends UploadDetails {
 }
 
 function getConfig() {
-  const baseUrl = process.env.NEXT_PUBLIC_INSFORGE_URL
-  const apiKey = process.env.INSFORGE_API_KEY
+  const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const apiKey = process.env.SUPABASE_SECRET_KEY
   return baseUrl && apiKey ? { baseUrl, apiKey } : null
+}
+
+function createAdminClient(baseUrl: string, apiKey: string) {
+  return createClient(baseUrl, apiKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
 }
 
 function validateDetails(value: unknown): UploadDetails | null {
@@ -96,7 +102,7 @@ function verifyUpload(token: unknown, secret: string): UploadTokenPayload | null
   try {
     const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString()) as UploadTokenPayload
     const details = validateDetails(payload)
-    if (!details || typeof payload.videoKey !== 'string' || payload.expiresAt < Date.now()) return null
+    if (!details || typeof payload.videoKey !== 'string' || !Number.isFinite(payload.expiresAt) || payload.expiresAt < Date.now()) return null
     if (!payload.videoKey.startsWith('clips/') || typeof payload.passwordHash !== 'string') return null
     return { ...details, videoKey: payload.videoKey, passwordHash: payload.passwordHash, expiresAt: payload.expiresAt }
   } catch {
@@ -112,23 +118,11 @@ async function prepareUpload(body: Record<string, unknown>, baseUrl: string, api
 
   const extension = details.contentType === 'video/webm' ? 'webm' : 'mp4'
   const videoKey = `clips/${crypto.randomUUID()}.${extension}`
-  const strategyResponse = await fetch(`${baseUrl}/api/storage/buckets/highlights/upload-strategy`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
-    body: JSON.stringify({
-      filename: videoKey,
-      contentType: details.contentType,
-      size: details.fileSize,
-    }),
-  })
+  const admin = createAdminClient(baseUrl, apiKey)
+  const { data: upload, error } = await admin.storage.from('highlights').createSignedUploadUrl(videoKey)
 
-  if (!strategyResponse.ok) {
+  if (error || !upload) {
     return NextResponse.json({ error: '업로드를 준비하지 못했습니다.' }, { status: 502 })
-  }
-
-  const strategy = await strategyResponse.json()
-  if (strategy.method !== 'presigned' || !strategy.uploadUrl || !strategy.fields) {
-    return NextResponse.json({ error: '직접 업로드를 사용할 수 없습니다.' }, { status: 503 })
   }
 
   const token = signUpload({
@@ -139,7 +133,7 @@ async function prepareUpload(body: Record<string, unknown>, baseUrl: string, api
   }, apiKey)
 
   return NextResponse.json({
-    upload: { url: strategy.uploadUrl, fields: strategy.fields },
+    upload: { path: upload.path, token: upload.token },
     token,
   })
 }
@@ -150,45 +144,44 @@ async function finalizeUpload(body: Record<string, unknown>, baseUrl: string, ap
     return NextResponse.json({ error: '유효하지 않거나 만료된 업로드입니다.' }, { status: 400 })
   }
 
-  const confirmResponse = await fetch(
-    `${baseUrl}/api/storage/buckets/highlights/objects/${encodeURIComponent(payload.videoKey)}/confirm-upload`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
-      body: JSON.stringify({ size: payload.fileSize, contentType: payload.contentType }),
-    },
-  )
-  if (!confirmResponse.ok) {
+  const admin = createAdminClient(baseUrl, apiKey)
+  const { data: uploaded, error: uploadError } = await admin.storage.from('highlights').info(payload.videoKey)
+  if (uploadError || !uploaded) {
     return NextResponse.json({ error: '업로드된 영상을 확인하지 못했습니다.' }, { status: 502 })
   }
+  if (uploaded.size !== payload.fileSize || uploaded.contentType !== payload.contentType) {
+    return NextResponse.json({ error: '업로드된 영상 정보가 일치하지 않습니다.' }, { status: 400 })
+  }
 
-  const uploaded = await confirmResponse.json()
   const highlightId = crypto.randomUUID()
-  const admin = createAdminClient({ baseUrl, apiKey })
-  const { error: insertError } = await admin.database.from('highlights').insert([{
+  const { data: { publicUrl } } = admin.storage.from('highlights').getPublicUrl(payload.videoKey)
+  const { error: insertError } = await admin.from('highlights').insert([{
     id: highlightId,
     uploader_name: payload.uploaderName,
     title: payload.title,
-    video_url: uploaded.url,
-    video_key: uploaded.key,
+    video_url: publicUrl,
+    video_key: payload.videoKey,
     file_size: payload.fileSize,
     duration_seconds: Number(payload.duration.toFixed(2)),
     content_type: payload.contentType,
   }])
 
   if (insertError) {
-    await admin.storage.from('highlights').remove(payload.videoKey)
+    if (insertError.code === '23505') {
+      return NextResponse.json({ error: '이미 저장된 영상입니다.' }, { status: 409 })
+    }
+    await admin.storage.from('highlights').remove([payload.videoKey])
     return NextResponse.json({ error: '하이라이트 정보를 저장하지 못했습니다.' }, { status: 502 })
   }
 
-  const { error: passwordError } = await admin.database.from('highlight_passwords').insert([{
+  const { error: passwordError } = await admin.from('highlight_passwords').insert([{
     highlight_id: highlightId,
     password_hash: payload.passwordHash,
   }])
 
   if (passwordError) {
-    await admin.database.from('highlights').delete().eq('id', highlightId)
-    await admin.storage.from('highlights').remove(payload.videoKey)
+    await admin.from('highlights').delete().eq('id', highlightId)
+    await admin.storage.from('highlights').remove([payload.videoKey])
     return NextResponse.json({ error: '하이라이트 비밀번호를 저장하지 못했습니다.' }, { status: 502 })
   }
 
@@ -200,10 +193,10 @@ async function getAuthorizedHighlight(body: Record<string, unknown>, baseUrl: st
   const password = body.password
   if (!UUID_PATTERN.test(id) || !validatePassword(password)) return null
 
-  const admin = createAdminClient({ baseUrl, apiKey })
+  const admin = createAdminClient(baseUrl, apiKey)
   const [{ data: secret }, { data: highlight }] = await Promise.all([
-    admin.database.from('highlight_passwords').select('password_hash').eq('highlight_id', id).maybeSingle(),
-    admin.database.from('highlights').select('id, video_key').eq('id', id).maybeSingle(),
+    admin.from('highlight_passwords').select('password_hash').eq('highlight_id', id).maybeSingle(),
+    admin.from('highlights').select('id, video_key').eq('id', id).maybeSingle(),
   ])
 
   if (!secret || !highlight || !await verifyPassword(password as string, secret.password_hash as string)) return null
@@ -248,7 +241,7 @@ export async function PATCH(request: Request) {
   const authorized = await getAuthorizedHighlight(body, config.baseUrl, config.apiKey)
   if (!authorized) return NextResponse.json({ error: '비밀번호가 맞지 않습니다.' }, { status: 403 })
 
-  const { error } = await authorized.admin.database
+  const { error } = await authorized.admin
     .from('highlights')
     .update({ uploader_name: uploaderName, title })
     .eq('id', authorized.id)
@@ -271,9 +264,9 @@ export async function DELETE(request: Request) {
   const authorized = await getAuthorizedHighlight(body, config.baseUrl, config.apiKey)
   if (!authorized) return NextResponse.json({ error: '비밀번호가 맞지 않습니다.' }, { status: 403 })
 
-  const { error } = await authorized.admin.database.from('highlights').delete().eq('id', authorized.id)
+  const { error } = await authorized.admin.from('highlights').delete().eq('id', authorized.id)
   if (error) return NextResponse.json({ error: '하이라이트를 삭제하지 못했습니다.' }, { status: 502 })
 
-  await authorized.admin.storage.from('highlights').remove(authorized.videoKey)
+  await authorized.admin.storage.from('highlights').remove([authorized.videoKey])
   return NextResponse.json({ ok: true })
 }

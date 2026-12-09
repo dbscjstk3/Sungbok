@@ -1,4 +1,4 @@
-import { insforge } from '@/lib/insforge'
+import { supabase } from '@/lib/supabase'
 import { IS_MOCK } from '@/lib/sampleData'
 
 type EventType = 'champion_fetch' | 'round_save' | 'round_undo' | 'session_restore'
@@ -39,7 +39,7 @@ export function logAppEvent(event: AppEvent) {
 
   void (async () => {
     try {
-      const { error } = await insforge.database.rpc('log_app_event', {
+      const { error } = await supabase.rpc('log_app_event', {
         p_event_type: event.eventType,
         p_status: event.status,
         p_session_id: event.sessionId ?? null,

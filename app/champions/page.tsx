@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import NavBar from '@/app/components/NavBar'
-import { insforge } from '@/lib/insforge'
+import { supabase } from '@/lib/supabase'
 import {
   IS_MOCK,
   portfolioPlayers,
@@ -157,7 +157,7 @@ export default function ChampionsPage() {
         return
       }
 
-      const playerResult = await insforge.database
+      const playerResult = await supabase
         .from('players')
         .select('id, real_name')
 
@@ -176,7 +176,7 @@ export default function ChampionsPage() {
       } else if (season === 2) {
         nextRounds = season2Standings.rounds as unknown as Round[]
       } else {
-        const roundResult = await insforge.database
+        const roundResult = await supabase
           .from('rounds')
           .select('team1_ids, team2_ids, winner_team, team1_champions, team2_champions')
 

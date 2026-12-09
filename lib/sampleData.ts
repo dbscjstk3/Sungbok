@@ -1,7 +1,7 @@
 import { IS_PORTFOLIO } from '@/lib/appMode'
 import portfolioData from '@/data/portfolio-data.json'
 
-export const IS_MOCK = IS_PORTFOLIO || !process.env.NEXT_PUBLIC_INSFORGE_URL
+export const IS_MOCK = IS_PORTFOLIO || !process.env.NEXT_PUBLIC_SUPABASE_URL
 export const portfolioMetadata = portfolioData.metadata
 export const portfolioPlayers = portfolioData.players
 export const portfolioSeason1Sessions = portfolioData.seasons['1'].sessions

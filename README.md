@@ -2,7 +2,7 @@
 
 성복 친구들의 롤 내전 기록을 관리하는 웹앱입니다. 마블 룰렛으로 팀을 편성하고, 라운드별 승패와 챔피언을 기록해 개인·듀오·챔피언 통계를 확인할 수 있습니다.
 
-서비스: [sungboktime.insforge.site](https://sungboktime.insforge.site/)
+서비스: [성복내전](https://sungboktime.vercel.app/) · 백엔드: Supabase **SungbokTime** · 웹 호스팅: Vercel **sungboktime**
 
 ## 주요 기능
 
@@ -22,7 +22,8 @@
 - React 19, TypeScript
 - Tailwind CSS 4
 - Recharts
-- InsForge BaaS (Postgres, RLS, 배포)
+- Supabase (Postgres, RLS, Storage)
+- Vercel (Next.js 호스팅)
 - [lazygyu/roulette](https://github.com/lazygyu/roulette) 기반 마블 룰렛 (Canvas, Box2D WASM)
 
 ## 로컬 실행
@@ -36,18 +37,20 @@ npm install
 프로젝트 루트에 `.env.local`을 만들고 다음 값을 설정합니다.
 
 ```dotenv
-NEXT_PUBLIC_INSFORGE_URL=https://<project-id>.<region>.insforge.app
-NEXT_PUBLIC_INSFORGE_ANON_KEY=<insforge-anon-key>
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<supabase-publishable-key>
+SUPABASE_SECRET_KEY=<server-only-secret-key>
 RIOT_API_KEY=<riot-api-key>
 # 공개 데모에서만 설정: NEXT_PUBLIC_APP_MODE=portfolio
 ```
 
-- `NEXT_PUBLIC_INSFORGE_URL`, `NEXT_PUBLIC_INSFORGE_ANON_KEY`: 실제 데이터 조회·저장에 필요합니다.
+- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: 실제 데이터 조회·저장에 필요합니다.
+- `SUPABASE_SECRET_KEY`: 하이라이트 관리 API에서만 사용하는 서버 전용 키입니다.
 - `RIOT_API_KEY`: 진행 중인 게임과 챔피언 조회에 필요하며 서버에서만 사용됩니다.
 - `NEXT_PUBLIC_APP_MODE=portfolio`: 실제 백엔드 대신 비식별 처리한 실제 운영 데이터를 사용하고 금액을 포인트로 표시합니다.
 
 포트폴리오 데이터를 갱신할 때는 실제 DB 원본을 Git에서 제외된 `backups/portfolio-source.json`으로 내보낸 뒤 `npm run portfolio:data`를 실행합니다. 생성 결과에는 실명, Riot ID와 원본 ID가 포함되지 않으며, 판당 수치는 실제 통계와 동일하게 유지하되 공개 화면에서는 포인트로 표시합니다.
-- `NEXT_PUBLIC_INSFORGE_URL`을 설정하지 않으면 선수·기록·전적 화면이 샘플 데이터 모드로 동작합니다.
+- `NEXT_PUBLIC_SUPABASE_URL`을 설정하지 않으면 선수·기록·전적 화면이 샘플 데이터 모드로 동작합니다.
 
 개발 서버를 실행합니다.
 
@@ -65,7 +68,9 @@ npm run dev
 | `npm run build` | 프로덕션 빌드 생성 |
 | `npm run start` | 프로덕션 서버 실행 |
 | `npm run lint` | ESLint 검사 |
-| `npm run deploy` | 빌드 후 InsForge에 배포 |
+| `npm test` | DB 마이그레이션·복원·권한 검사 |
+| `npm run migration:prepare -- <backup.sql>` | 백업에서 앱 데이터 복원 SQL 생성 |
+| `npm run deploy` | 빌드 후 Vercel 실제 서비스 프로젝트에 배포 |
 
 ## 화면 구성
 
@@ -87,30 +92,37 @@ npm run dev
 | `rounds_readable` | 선수명이 포함된 읽기용 라운드 뷰 | 팀별 선수명·챔피언·승리 팀 |
 | `app_event_logs` | 챔피언 조회와 라운드 저장 등의 진단 로그 | `event_type`, `status`, `session_id`, `round_id`, `metadata` |
 
-DB 변경 이력은 [`migrations`](./migrations) 디렉터리에서 관리합니다. 종료된 시즌 전적은 [`data`](./data) 디렉터리의 시즌별 JSON 파일에 보관되어 있습니다.
+Supabase 초기 스키마는 [`supabase/migrations`](./supabase/migrations)에 있습니다. 루트의 [`migrations`](./migrations)는 과거 InsForge 변경 이력이며 Supabase에 직접 적용하지 않습니다. 종료된 시즌 전적은 [`data`](./data)의 시즌별 JSON 파일에 보관되어 있습니다.
+
+## Supabase 복원
+
+새 프로젝트의 SQL Editor에서 아래 순서로 실행합니다.
+
+1. `supabase/migrations/20261209020253_sungbok_initial_schema.sql`을 한 번 실행합니다. 기존 테이블이 있는 프로젝트에는 그대로 실행하지 않습니다.
+2. 원본 백업을 Git 제외 폴더 `backups/`에 보관합니다.
+3. 아래 명령으로 `backups/supabase-data.sql`을 생성하고 실행합니다. 이미 생성된 출력 파일은 덮어쓰지 않습니다.
+
+```bash
+npm run migration:prepare -- backups/20261208_085743.sql
+```
+
+선수·세션·라운드·진단 로그만 이전합니다. 기존 영상·하이라이트 정보·비밀번호와 InsForge 내부 auth/storage/system 설정은 제외합니다. 복원 SQL은 대상 테이블이 비어 있지 않으면 중단하며, 원본의 ID·시간·배열·당시 선수명 기록을 보존합니다.
+
+2026-12-08 백업 검증 기준은 선수 24명, 세션 51개, 라운드 437개입니다. 시즌 1·2 보관 JSON은 기존 파일을 그대로 사용합니다. 실제 복원 후 경기 저장·취소·세션 병합을 확인합니다. 새 영상 업로드 기능을 사용할 때는 `SUPABASE_SECRET_KEY`를 설정합니다.
 
 ## 배포
 
-InsForge 프로젝트 연결과 CLI 인증을 마친 뒤 다음 명령을 실행합니다.
+Vercel 실제 서비스 프로젝트는 `sungboktime`입니다. 기존 `sungbok-portfolio`는 공개 데모용이므로 운영 데이터나 서버 키를 설정하지 않습니다.
 
 ```bash
+npx vercel link --project sungboktime
+```
+
+Vercel 프로젝트의 Production 환경에 `.env.example`의 변수들을 설정합니다. 운영 프로젝트에는 `NEXT_PUBLIC_APP_MODE=portfolio`를 설정하지 않습니다. `SUPABASE_SECRET_KEY`와 `RIOT_API_KEY`는 서버 전용입니다. 공개 변수는 빌드에 포함되므로 값을 바꾼 뒤에는 다시 배포해야 합니다.
+
+```bash
+npm test
 npm run deploy
 ```
 
-현재 웹 배포는 InsForge Compute의 `sungbok-web` 컨테이너를 사용합니다. `npm run deploy`는 로컬 빌드를 확인한 뒤 원격에서 Docker 이미지를 빌드하고 배포합니다. 로컬에는 `flyctl`이 필요하며, GitHub Actions에서는 고정된 버전을 자동으로 설치합니다.
-
-기존 `sungboktime.insforge.site` 사이트 호스팅 경로로 배포하려면 아래 명령을 사용합니다. 이 명령은 Compute 배포와 별개이며, 기존 호스팅의 내부 인증 오류가 계속되면 실패할 수 있습니다.
-
-```bash
-npm run deploy:site
-```
-
-클라이언트용 URL과 anon 키는 연결된 InsForge 프로젝트에서 가져와 빌드에 사용합니다. 서버 환경변수는 첫 배포 때 `.insforge/compute-runtime.env`로 전달하며, 파일이 없는 이후 배포에서는 기존 서비스의 환경변수를 유지합니다. 이 파일에는 `NEXT_PUBLIC_INSFORGE_URL`, `NEXT_PUBLIC_INSFORGE_ANON_KEY`, `INSFORGE_API_KEY`, `RIOT_API_KEY`를 설정합니다. 비밀값은 Git에 커밋하거나 Docker 이미지에 포함하지 않습니다.
-
-GitHub Actions 배포는 InsForge 사용자 API 키로 인증합니다.
-
-1. InsForge 대시보드의 **Profile → API Keys**에서 사용자 API 키(`uak_...`)를 생성합니다.
-2. GitHub 저장소의 **Settings → Secrets and variables → Actions**에서 `INSFORGE_ACCESS_TOKEN` 값을 해당 키로 설정합니다.
-3. 변경된 워크플로를 `main`에 반영한 뒤 **Deploy to InsForge**를 실행합니다.
-
-세션 access token과 refresh token은 CI에서 재사용하지 않습니다. 기존 `INSFORGE_REFRESH_TOKEN` 시크릿은 더 이상 사용하지 않습니다.
+배포 스크립트는 연결된 프로젝트가 `sungboktime`인지 확인한 뒤 배포합니다. GitHub 자동 배포는 Vercel에서 저장소와 `main` 브랜치를 연결하여 사용합니다. GitHub Actions는 테스트와 빌드를 검사합니다.

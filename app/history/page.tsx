@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { insforge, Player } from '@/lib/insforge'
+import { supabase, Player } from '@/lib/supabase'
 import NavBar from '@/app/components/NavBar'
 import {
   IS_MOCK,
@@ -198,12 +198,12 @@ export default function HistoryPage() {
       }
 
       const [{ data: sessions, error: sessionsError }, { data: rounds, error: roundsError }, { data: players, error: playersError }] = await Promise.all([
-        insforge.database.from('sessions').select('id, created_at, ended_at, bet_amount')
+        supabase.from('sessions').select('id, created_at, ended_at, bet_amount')
           .not('ended_at', 'is', null).order('created_at', { ascending: false }),
-        insforge.database.from('rounds')
+        supabase.from('rounds')
           .select('id, session_id, team1_ids, team2_ids, winner_team, team1_champions, team2_champions, created_at')
           .order('created_at', { ascending: true }),
-        insforge.database.from('players').select('id, real_name, created_at'),
+        supabase.from('players').select('id, real_name, created_at'),
       ])
 
       if (sessionsError || roundsError || playersError || !sessions || !rounds || !players) {
@@ -283,7 +283,7 @@ export default function HistoryPage() {
     setEditError('')
     try {
       if (!IS_MOCK) {
-        const { error } = await insforge.database
+        const { error } = await supabase
           .from('sessions')
           .update({ bet_amount: amount })
           .eq('id', sessionId)
@@ -362,7 +362,7 @@ export default function HistoryPage() {
     setMergeError('')
     try {
       if (!IS_MOCK) {
-        const { error } = await insforge.database.rpc('merge_match_sessions', {
+        const { error } = await supabase.rpc('merge_match_sessions', {
           p_target_session_id: mergeTargetId,
           p_source_session_ids: sourceIds,
         })

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { insforge, Player } from '@/lib/insforge'
+import { supabase, Player } from '@/lib/supabase'
 import NavBar from '@/app/components/NavBar'
 import {
   IS_MOCK,
@@ -411,7 +411,7 @@ export default function StandingsPage() {
         return
       }
 
-      const { data: players } = await insforge.database.from('players').select('id, real_name, created_at')
+      const { data: players } = await supabase.from('players').select('id, real_name, created_at')
       if (!players) { setLoading(false); return }
 
       let sessions: Session[]
@@ -425,8 +425,8 @@ export default function StandingsPage() {
         rounds = season2Standings.rounds as unknown as Round[]
       } else {
         const [{ data: currentSessions }, { data: currentRounds }] = await Promise.all([
-          insforge.database.from('sessions').select('id, bet_amount, created_at').not('ended_at', 'is', null),
-          insforge.database.from('rounds').select('id, session_id, team1_ids, team2_ids, winner_team, team1_champions, team2_champions, created_at'),
+          supabase.from('sessions').select('id, bet_amount, created_at').not('ended_at', 'is', null),
+          supabase.from('rounds').select('id, session_id, team1_ids, team2_ids, winner_team, team1_champions, team2_champions, created_at'),
         ])
         if (!currentSessions || !currentRounds) { setLoading(false); return }
         sessions = season === 'all'
